@@ -1,0 +1,123 @@
+---
+description: Checklist obligatorio antes de publicar o pushear un repo a GitHub (open source o público)
+alwaysApply: true
+---
+
+# Pre-publish GitHub audit (obligatorio)
+
+Antes de **crear un repo público**, **hacer el primer push**, **cambiar a public**, o **subir/release open source**, el agente **debe** auditar el proyecto con este checklist. No pushear hasta resolver blockers (seguridad, secretos, paths personales, licencia). Corregí lo crítico; reportá el resto.
+
+## Cuándo aplica
+
+- "subí a GitHub", "publicá el repo", "open source", "hacé público", primer push, o release público.
+- No hace falta el checklist completo en cada `git push` menor a un remoto ya público y limpio — sí si hay riesgo nuevo (secretos, paths, deps, license).
+
+## Top 5 (crítico primero)
+
+1. **Secret scanning** — credenciales en archivos e historial Git.
+2. **Dependency scanning** — vulns conocidas (`npm audit` / OSV).
+3. **License compliance** — derecho a publicar + `LICENSE` + third-party.
+4. **Clean installation** — otro dev puede instalar solo con la docs.
+5. **Automated testing** — tests verdes; CI si el token lo permite.
+
+## 1. Seguridad y privacidad
+
+1. Eliminar API keys, tokens y credenciales del código.
+2. Eliminar contraseñas, secretos y claves privadas.
+3. No commitear `.env` con datos sensibles (sí `.env.example` sin secretos).
+4. Historial Git sin credenciales antiguas (si hubo leaks: rotar + reescribir o repo nuevo).
+5. Sin datos personales de usuarios/clientes/colaboradores.
+6. Sin IPs internas, emails privados ni endpoints internos expuestos.
+7. AuthZ/AuthN correctos (admin solo loopback, tokens de stream, etc.).
+8. Revisar vulns en dependencias.
+9. Comunicaciones sensibles por HTTPS / túneles conscientes del riesgo.
+10. Logs sin secretos ni PII.
+
+## 2. Código y arquitectura
+
+11. Sin código muerto / archivos obsoletos publicados por error.
+12. Sin debug ruidoso (`console.log` de desarrollo, breakpoints).
+13. Sin comentarios temporales / notas internas con paths o secretos.
+14. Nombres claros.
+15. Sin imports/deps innecesarias en lo publicado.
+16. **Sin rutas absolutas de la máquina del autor** (`C:\Users\...`, `/Users/...`).
+17. Estructura de carpetas comprensible.
+18. Errores/excepciones razonables.
+19. Features incompletas no presentadas como terminadas (README / PLAN honestos).
+20. Funciona en entorno limpio (clon fresco).
+
+## 3. Dependencias y compatibilidad
+
+21. Dependencias declaradas en manifests.
+22. Sin deps huérfanas obvias.
+23. Versiones compatibles.
+24. Lockfile incluido cuando corresponde (`package-lock.json`, etc.).
+25. Licencias de deps compatibles con la del proyecto.
+26. OSes declarados verificados o documentados como limitación.
+27. Versión mínima de runtime (`engines`, README).
+28. Install solo con instrucciones documentadas.
+
+## 4. Documentación
+
+29. `README.md` claro.
+30. Qué problema resuelve.
+31. Instalación.
+32. Configuración.
+33. Cómo ejecutar.
+34. `.env.example` sin secretos.
+35. Ejemplos de uso reales.
+36. Limitaciones conocidas.
+37. Capturas/GIF si aportan.
+38. Cómo reportar bugs y contribuir.
+
+## 5. Licencias y propiedad
+
+39. Elegir licencia OSS (MIT, Apache-2.0, GPL, …).
+40. Archivo `LICENSE` en la raíz.
+41. Derecho a publicar todo el código incluido.
+42. Licencias de imágenes, iconos, fuentes, modelos, assets.
+43. Código de terceros con atribución (`NOTICE` / README).
+44. Sin info confidencial de clientes/empleadores.
+
+## 6. GitHub y presentación
+
+45. `.gitignore` adecuado al stack (no `node_modules`, `dist`, `.env`, `data/`, builds, vendor clones locales).
+46. Descripción del repo + topics.
+47. Nombre y visibilidad correctos (público solo a propósito).
+48. `CONTRIBUTING.md` (o sección equivalente).
+49. Issues habilitados; plantillas bug/feature si aplica.
+50. Prueba mental/clon limpio como contribuidor externo.
+
+## Archivos recomendados
+
+```
+.env.example
+.gitignore
+LICENSE
+NOTICE          # si hay third-party relevante
+README.md
+CONTRIBUTING.md
+SECURITY.md     # muy útil si hay superficie de ataque
+.github/ISSUE_TEMPLATE/
+.github/workflows/  # CI si el token tiene scope workflow
+```
+
+## Procedimiento del agente
+
+1. Escanear secretos y paths personales (código + historial si existe).
+2. Confirmar `.gitignore`, `.env.example`, sin `.env` real.
+3. Confirmar `LICENSE` (+ `NOTICE` si hay Kyoo/u otros).
+4. README instalable; engines/OS honestos.
+5. `npm test` / audit cuando el stack lo permita.
+6. Listar **PASS / FAIL / N/A** de los 50 (o al menos Top 5 + FAIL).
+7. **Arreglar FAIL críticos** antes del push.
+8. Recién entonces: commit (si lo pidieron) + repo/push.
+
+## Herramientas útiles
+
+- GitHub secret scanning / `gitleaks`
+- `npm audit` / [OSV](https://osv.dev)
+- [Choose a License](https://choosealicense.com)
+- OpenSSF Scorecard (repos ya públicos)
+
+No confundir “código en GitHub” con “listo para colaboradores”: un desconocido debe entender, instalar, ejecutar y empezar a tocar sin pedir ayuda al autor.
