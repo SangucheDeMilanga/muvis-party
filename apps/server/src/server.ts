@@ -9,7 +9,13 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, WebSocket, type WebSocket as WS } from "ws";
-import { hlsStreamPath, libraryRoot, transcoderHealthy } from "./gocoder.ts";
+import {
+  hlsStreamPath,
+  libraryRoot,
+  stopTranscoder,
+  transcoderHealthy,
+  transcoderPhase,
+} from "./gocoder.ts";
 import { activeHw } from "./hwaccel.ts";
 import { ladderLimits } from "./ladder.ts";
 import { isLoopbackIp, isTunneledRequest } from "./local.ts";
@@ -108,6 +114,7 @@ export async function startServer(port = Number(process.env.PORT || 8787)): Prom
       publicUrl: share.publicUrl,
       pinDigits: share.pinDigits,
       transcoder: await transcoderHealthy(),
+      transcoderPhase: transcoderPhase(),
       hwaccel: activeHw(),
       maxHeight: ladderLimits().maxHeight,
       maxBitrate: ladderLimits().maxBitrate,
@@ -563,6 +570,16 @@ function startAdmin(adminPort: number, partyPort: () => number): Promise<{ port:
     setShareListenPort(partyPort());
     const status = enabled ? await startShare() : stopShare();
     res.status(status.error && enabled ? 500 : 200).json(status);
+  });
+
+  admin.post("/api/transcoder", async (req, res) => {
+    const enabled = Boolean(req.body?.enabled);
+    if (enabled) {
+      res.status(400).json({ ok: false, error: "El transcoder se levanta solo al abrir la app" });
+      return;
+    }
+    await stopTranscoder();
+    res.json({ ok: true, transcoder: await transcoderHealthy() });
   });
 
   const adminHttp = createServer(admin);

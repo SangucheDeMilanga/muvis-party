@@ -308,6 +308,16 @@ Orden fijo al matchear preferencia ↔ pista:
 - [x] Tests de sync + smoke HLS + smoke selección de pistas MKV
 - [x] Empaquetado electron-builder (`npm run pack`)
 
+### Fase 7 — Release = una sola app (sin deps paralelas)
+
+Contrato de producto: el usuario instala `Muvis Party Setup.exe`, tiene acceso directo, abre la app y funciona (MKV/HLS + Share) **sin** Docker Desktop ni cloudflared en el PATH.
+
+- [x] Runtime nativo: gocoder.exe + ffmpeg + Postgres embebidos (`scripts/bundle-transcoder.ps1` → `apps/host/build/`)
+- [x] `MUVIS_TRANSCODER=docker` solo para desarrollo; release/pack usa nativo
+- [x] `cloudflared.exe` empaquetado; Share no pide instalación aparte
+- [x] Docker Compose queda como herramienta de dev (`docker-compose.transcoder*.yml`)
+- [x] Warm-up UX mientras arranca el transcoder en frío
+
 ---
 
 ## 7. Decisiones cerradas (no reabrir sin motivo)
@@ -325,13 +335,14 @@ Orden fijo al matchear preferencia ↔ pista:
 
 ## 8. Criterios de “listo para party real”
 
-- [ ] Host abre en &lt; 30s en frío (con deps ya instaladas)
+- [ ] Host abre en &lt; 30–60s en frío con transcoder embebido listo
+- [ ] PC limpia **sin** Docker ni cloudflared: party LAN + Share + MKV OK
 - [ ] Agregar carpeta de mediateca indexa pelis + series reconocibles
 - [ ] Viewer en otra red ve video fluido (720p ladder ok)
 - [ ] Play/pausa/seek del host se refleja &lt; ~200ms percibidos
 - [ ] Buffer de un viewer pausa la sala y reanuda
 - [ ] Chat + mic funcionan
-- [ ] Cerrar Electron corta tunnel y transcoder
+- [x] Cerrar Electron corta tunnel + gocoder + postgres embebido
 - [x] MKV multi-audio/subs: preferencia por serie/peli se reaplica en el próximo episodio/visión
 
 ---

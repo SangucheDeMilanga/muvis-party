@@ -103,20 +103,20 @@ function startServer() {
   });
 }
 
-function stopShare() {
+function adminPost(pathname, bodyObj, timeoutMs = 2000) {
   return new Promise((resolve) => {
-    const body = JSON.stringify({ enabled: false });
+    const body = JSON.stringify(bodyObj);
     const req = http.request(
       {
         hostname: "127.0.0.1",
         port: ADMIN_PORT,
-        path: "/api/share",
+        path: pathname,
         method: "POST",
         headers: {
           "content-type": "application/json",
           "content-length": Buffer.byteLength(body),
         },
-        timeout: 2000,
+        timeout: timeoutMs,
       },
       (res) => {
         res.resume();
@@ -133,9 +133,19 @@ function stopShare() {
   });
 }
 
+function stopShare() {
+  return adminPost("/api/share", { enabled: false }, 2000);
+}
+
+function stopTranscoder() {
+  // compose down can take a few seconds; don't block quit forever
+  return adminPost("/api/transcoder", { enabled: false }, 12_000);
+}
+
 async function stopServer() {
   await stopMpv();
   await stopShare();
+  await stopTranscoder();
   if (!serverProc || serverProc.killed) return;
   serverProc.kill();
   serverProc = null;

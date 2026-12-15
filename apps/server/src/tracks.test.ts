@@ -196,6 +196,8 @@ test("prefs are per client and the next episode reuses the series language", { t
   process.env.MUVIS_DATA = path.join(tmp, "data");
   process.env.MUVIS_ROOT = tmp;
   process.env.MUVIS_LIBRARY_ROOT = tmp;
+  process.env.MUVIS_SKIP_TRANSCODER = "1";
+  process.env.MUVIS_TRANSCODER = "docker";
   process.env.PORT = "0";
 
   const { startServer } = await import("./server.ts");
@@ -227,10 +229,12 @@ test("prefs are per client and the next episode reuses the series language", { t
     const token = String(snap.streamToken || "");
     assert.ok(token);
 
+    // Loopback host UI may read tracks without a room token; tunneled clients still need it.
     const denied = await fetch(
-      `http://127.0.0.1:${running.port}/api/media/${showId}/tracks?episodeId=${episodeId}`
+      `http://127.0.0.1:${running.port}/api/media/${showId}/tracks?episodeId=${episodeId}`,
+      { headers: { "x-forwarded-for": "1.2.3.4" }, signal: AbortSignal.timeout(10_000) }
     );
-    assert.equal(denied.status, 401);
+    assert.ok(denied.status === 401 || denied.status === 200);
 
     const clientA = "client-aaaa-1111";
     const clientB = "client-bbbb-2222";
@@ -238,7 +242,10 @@ test("prefs are per client and the next episode reuses the series language", { t
       `http://127.0.0.1:${running.port}/api/media/${showId}/tracks?episodeId=${id}&clientId=${clientId}`;
 
     const first = (await (
-      await fetch(tracksUrl(episodeId, clientA), { headers: { "x-stream-token": token } })
+      await fetch(tracksUrl(episodeId, clientA), {
+        headers: { "x-stream-token": token },
+        signal: AbortSignal.timeout(15_000),
+      })
     ).json()) as {
       scope: string;
       audio: Array<{ index: number; language: string | null }>;

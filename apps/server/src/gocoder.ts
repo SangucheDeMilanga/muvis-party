@@ -1,20 +1,23 @@
 import { resolvePlayable } from "@muvis/library";
 import type { Request, Response } from "express";
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { cacheMaxAgeMs, sweepTranscodeCache } from "./cache.ts";
 import { chooseHwAccel, saveHwMemory, setActiveHw, type HwName } from "./hwaccel.ts";
 import { filterMasterPlaylist, ladderLimits, qualityAllowed } from "./ladder.ts";
+import { nativePostgresUrl, startNativePostgres, stopNativePostgres } from "./nativePostgres.ts";
+import {
+  nativeGocoderBin,
+  nativeTranscoderDir,
+  repoRoot,
+  resolveTranscoderBackend,
+  type TranscoderBackend,
+} from "./runtimePaths.ts";
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-
-export function repoRoot(): string {
-  return process.env.MUVIS_ROOT || path.resolve(here, "../../..");
-}
+export { repoRoot };
 
 /** Host folder mounted into gocoder at /video. Override with MUVIS_LIBRARY_ROOT. */
 export function libraryRoot(): string {
@@ -37,13 +40,26 @@ function hwMemoryPath(): string {
   return path.join(data, "hwaccel.json");
 }
 
-/** Container path under /video, or null when the file is outside the mount. */
+function usesDockerPaths(backend: TranscoderBackend = resolveTranscoderBackend()): boolean {
+  return backend === "docker";
+}
+
+/** Path gocoder accepts: /video/... in Docker, absolute file path when native. */
 export function toGocoderPath(filePath: string, root = libraryRoot()): string | null {
   const base = path.resolve(root);
   const file = path.resolve(filePath);
   const rel = path.relative(base, file);
   if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return null;
-  return `/video/${rel.split(/[\\/]/).join("/")}`;
+  if (usesDockerPaths()) return `/video/${rel.split(/[\\/]/).join("/")}`;
+  return file;
+}
+
+export type TranscoderPhase = "idle" | "starting" | "ready" | "unavailable";
+
+let phase: TranscoderPhase = "idle";
+
+export function transcoderPhase(): TranscoderPhase {
+  return phase;
 }
 
 /** base64url without padding, same as Go's RawURLEncoding. */
@@ -109,37 +125,147 @@ function pingTranscoder(pathname: string, timeoutMs = 1500): Promise<boolean> {
   });
 }
 
-function composeArgs(mode: HwName): string[] {
-  const args = ["compose", "-f", "docker-compose.transcoder.yml"];
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function composeFiles(mode: HwName): string[] {
+  const args = ["-f", "docker-compose.transcoder.yml"];
   if (mode !== "disabled") args.push("-f", `docker-compose.transcoder.${mode}.yml`);
-  args.push("up", "-d");
   return args;
 }
 
-function dockerComposeUp(mode: HwName): Promise<number> {
-  const mount = libraryRoot().replace(/\\/g, "/");
-  const cache = cacheRoot().replace(/\\/g, "/");
-  try {
-    fs.mkdirSync(cacheRoot(), { recursive: true });
-  } catch {
-    /* compose will surface a bad mount */
-  }
+function composeEnv(mode: HwName): NodeJS.ProcessEnv {
+  return {
+    ...process.env,
+    MUVIS_LIBRARY_ROOT: libraryRoot().replace(/\\/g, "/"),
+    MUVIS_CACHE_ROOT: cacheRoot().replace(/\\/g, "/"),
+    MUVIS_HWACCEL: mode === "disabled" ? "disabled" : mode,
+  };
+}
+
+function runDocker(args: string[], env?: NodeJS.ProcessEnv): Promise<number> {
   return new Promise((resolve) => {
-    const proc = spawn("docker", composeArgs(mode), {
+    const proc = spawn("docker", args, {
       cwd: repoRoot(),
-      env: {
-        ...process.env,
-        MUVIS_LIBRARY_ROOT: mount,
-        MUVIS_CACHE_ROOT: cache,
-        MUVIS_HWACCEL: mode === "disabled" ? "disabled" : mode,
-      },
+      env: env || process.env,
       windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
     });
     proc.stdout?.on("data", (chunk) => process.stdout.write(chunk));
     proc.stderr?.on("data", (chunk) => process.stderr.write(chunk));
     proc.on("error", () => resolve(1));
     proc.on("close", (code) => resolve(code ?? 1));
   });
+}
+
+/** Candidate paths for Docker Desktop on Windows (for tests + startup). */
+export function dockerDesktopCandidates(
+  platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env
+): string[] {
+  if (platform !== "win32") return [];
+  const pf = env.ProgramFiles || "C:\\Program Files";
+  const pf86 = env["ProgramFiles(x86)"] || "C:\\Program Files (x86)";
+  const local = env.LOCALAPPDATA || "";
+  const list = [
+    path.join(pf, "Docker", "Docker", "Docker Desktop.exe"),
+    path.join(pf86, "Docker", "Docker", "Docker Desktop.exe"),
+  ];
+  if (local) {
+    // Classic per-user install + current Docker Desktop user-local layout
+    list.push(path.join(local, "Docker", "Docker", "Docker Desktop.exe"));
+    list.push(path.join(local, "Programs", "DockerDesktop", "Docker Desktop.exe"));
+  }
+  return list;
+}
+
+function findDockerDesktop(): string | null {
+  for (const candidate of dockerDesktopCandidates()) {
+    try {
+      if (fs.existsSync(candidate)) return candidate;
+    } catch {
+      /* ignore */
+    }
+  }
+  return null;
+}
+
+function dockerDaemonReady(timeoutMs = 2500): Promise<boolean> {
+  return new Promise((resolve) => {
+    const proc = spawn("docker", ["info"], {
+      windowsHide: true,
+      stdio: "ignore",
+    });
+    const timer = setTimeout(() => {
+      proc.kill();
+      resolve(false);
+    }, timeoutMs);
+    proc.on("error", () => {
+      clearTimeout(timer);
+      resolve(false);
+    });
+    proc.on("close", (code) => {
+      clearTimeout(timer);
+      resolve(code === 0);
+    });
+  });
+}
+
+function launchDockerDesktop(exe: string): void {
+  try {
+    const child = spawn(exe, [], {
+      detached: true,
+      stdio: "ignore",
+      windowsHide: false,
+    });
+    child.unref();
+  } catch {
+    /* ensureDockerEngine reports failure if the daemon never comes up */
+  }
+}
+
+/** If the engine is down, start Docker Desktop (Windows) and wait. */
+export async function ensureDockerEngine(timeoutMs = 180_000): Promise<boolean> {
+  if (await dockerDaemonReady()) return true;
+
+  if (process.platform === "win32") {
+    const exe = findDockerDesktop();
+    if (!exe) {
+      console.log(
+        "No encontré Docker Desktop. Instalálo una vez para formatos que no son direct-play; la app lo abre sola."
+      );
+      return false;
+    }
+    console.log("Docker no estaba listo. Abriendo Docker Desktop…");
+    launchDockerDesktop(exe);
+  } else {
+    console.log("El daemon de Docker no responde. En Linux/macOS iniciá el servicio Docker una vez.");
+  }
+
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    await sleep(2000);
+    if (await dockerDaemonReady()) {
+      console.log("Docker listo.");
+      return true;
+    }
+  }
+  console.log("Docker no arrancó a tiempo.");
+  return false;
+}
+
+function dockerComposeUp(mode: HwName): Promise<number> {
+  try {
+    fs.mkdirSync(cacheRoot(), { recursive: true });
+  } catch {
+    /* compose will surface a bad mount */
+  }
+  return runDocker(["compose", ...composeFiles(mode), "up", "-d"], composeEnv(mode));
+}
+
+function dockerComposeDown(mode: HwName): Promise<number> {
+  return runDocker(["compose", ...composeFiles(mode), "down", "--remove-orphans"], composeEnv(mode));
 }
 
 async function waitForTranscoder(timeoutMs: number): Promise<boolean> {
@@ -150,7 +276,7 @@ async function waitForTranscoder(timeoutMs: number): Promise<boolean> {
       lastPingOk = true;
       return true;
     }
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await sleep(1500);
   }
   return false;
 }
@@ -172,44 +298,206 @@ function sweepCache(): void {
   }
 }
 
-/** Start gocoder if Docker can. Never throws: direct-play still works without it. */
-export function ensureTranscoder(): void {
-  void (async () => {
+let cacheSweepStarted = false;
+let startPromise: Promise<boolean> | null = null;
+let lastStartedMode: HwName | null = null;
+let lastBackend: TranscoderBackend | null = null;
+let gocoderProc: ChildProcess | null = null;
+
+function dataRoot(): string {
+  return process.env.MUVIS_DATA || path.join(repoRoot(), "data");
+}
+
+function killProcessTree(proc: ChildProcess | null): void {
+  if (!proc?.pid) return;
+  if (process.platform === "win32") {
+    spawn("taskkill", ["/PID", String(proc.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+  } else {
+    proc.kill("SIGTERM");
+  }
+}
+
+async function startNativeGocoder(mode: HwName): Promise<boolean> {
+  const gocoder = nativeGocoderBin();
+  const dir = nativeTranscoderDir();
+  if (!gocoder || !dir) {
+    console.log("No encontré gocoder embebido. Corré npm run bundle:runtime.");
+    return false;
+  }
+  if (!(await startNativePostgres(dataRoot()))) return false;
+
+  const cache = cacheRoot();
+  const meta = path.join(dataRoot(), "gocoder-meta");
+  fs.mkdirSync(cache, { recursive: true });
+  fs.mkdirSync(meta, { recursive: true });
+
+  const pathKey = process.platform === "win32" ? "Path" : "PATH";
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    [pathKey]: `${dir}${path.delimiter}${process.env[pathKey] || process.env.PATH || ""}`,
+    POSTGRES_URL: nativePostgresUrl(),
+    GOCODER_SAFE_PATH: path.resolve(libraryRoot()),
+    GOCODER_CACHE_ROOT: cache,
+    GOCODER_METADATA_ROOT: meta,
+    GOCODER_HWACCEL: mode === "disabled" ? "disabled" : mode,
+    GOCODER_PRESET: process.env.MUVIS_GOCODER_PRESET || "veryfast",
+  };
+
+  console.log(`Levantando transcoder nativo Kyoo (${mode})…`);
+  gocoderProc = spawn(gocoder, [], {
+    cwd: dir,
+    env,
+    windowsHide: true,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  gocoderProc.stdout?.on("data", (c) => process.stdout.write(c));
+  gocoderProc.stderr?.on("data", (c) => process.stderr.write(c));
+  gocoderProc.on("exit", (code, signal) => {
+    console.log(`gocoder salió code=${code} signal=${signal}`);
+    if (gocoderProc) gocoderProc = null;
+  });
+  gocoderProc.on("error", (err) => {
+    console.log("gocoder no arrancó:", err.message);
+    gocoderProc = null;
+  });
+
+  lastStartedMode = mode;
+  lastBackend = "native";
+  return waitForTranscoder(120_000);
+}
+
+async function startDockerGocoder(): Promise<boolean> {
+  if (!(await ensureDockerEngine())) {
+    console.log("No pude levantar el transcoder (Docker). Direct-play sigue andando.");
+    return false;
+  }
+
+  let mode = chooseHwAccel(hwMemoryPath());
+  console.log(`Levantando transcoder Kyoo vía Docker (${mode})…`);
+  let code = await dockerComposeUp(mode);
+  if (code !== 0 && mode !== "disabled") {
+    console.log(`HW ${mode} no arrancó. Sigo en CPU.`);
+    rememberHw(mode, false);
+    mode = "disabled";
+    code = await dockerComposeUp(mode);
+  }
+  if (code !== 0) {
+    console.log("No pude levantar el transcoder. Direct-play sigue andando.");
+    return false;
+  }
+  lastStartedMode = mode;
+  lastBackend = "docker";
+  let ready = await waitForTranscoder(mode === "disabled" ? 180_000 : 60_000);
+  if (!ready && mode !== "disabled") {
+    console.log(`El transcoder con ${mode} no respondió. Reintento en CPU.`);
+    rememberHw(mode, false);
+    mode = "disabled";
+    const retry = await dockerComposeUp(mode);
+    lastStartedMode = mode;
+    ready = retry === 0 && (await waitForTranscoder(180_000));
+  }
+  return ready;
+}
+
+async function startTranscoderOnce(): Promise<boolean> {
+  if (!cacheSweepStarted) {
+    cacheSweepStarted = true;
     sweepCache();
     const timer = setInterval(sweepCache, 30 * 60 * 1000);
     timer.unref?.();
+  }
 
-    let mode = chooseHwAccel(hwMemoryPath());
-    console.log(`Levantando transcoder Kyoo (${mode})…`);
-    let code = await dockerComposeUp(mode);
-    if (code !== 0 && mode !== "disabled") {
-      console.log(`HW ${mode} no arrancó. Sigo en CPU.`);
-      rememberHw(mode, false);
-      mode = "disabled";
-      code = await dockerComposeUp(mode);
-    }
-    if (code !== 0) {
-      setActiveHw("unknown");
-      console.log("No pude levantar el transcoder. Direct-play sigue andando. Abrí Docker Desktop y reintentá.");
-      return;
-    }
-    let ready = await waitForTranscoder(mode === "disabled" ? 180_000 : 60_000);
+  phase = "starting";
+
+  if (process.env.MUVIS_SKIP_TRANSCODER === "1") {
+    setActiveHw("unknown");
+    phase = "unavailable";
+    return false;
+  }
+
+  const backend = resolveTranscoderBackend();
+  let ready = false;
+  let mode: HwName = "disabled";
+
+  if (backend === "native") {
+    mode = chooseHwAccel(hwMemoryPath());
+    ready = await startNativeGocoder(mode);
     if (!ready && mode !== "disabled") {
-      console.log(`El transcoder con ${mode} no respondió. Reintento en CPU.`);
+      console.log(`HW ${mode} no respondió en nativo. Reintento en CPU.`);
       rememberHw(mode, false);
+      killProcessTree(gocoderProc);
+      gocoderProc = null;
       mode = "disabled";
-      const retry = await dockerComposeUp(mode);
-      ready = retry === 0 && (await waitForTranscoder(180_000));
+      ready = await startNativeGocoder(mode);
     }
-    if (ready) {
-      setActiveHw(mode);
-      rememberHw(mode, true);
-      console.log(`Transcoder Kyoo listo (${mode})`);
-    } else {
-      setActiveHw("unknown");
-      console.log("El transcoder no respondió a tiempo.");
+  } else {
+    ready = await startDockerGocoder();
+    mode = lastStartedMode || "disabled";
+  }
+
+  if (ready) {
+    setActiveHw(mode);
+    rememberHw(mode, true);
+    phase = "ready";
+    console.log(`Transcoder Kyoo listo (${backend}/${mode})`);
+    return true;
+  }
+  setActiveHw("unknown");
+  phase = "unavailable";
+  console.log("El transcoder no respondió a tiempo.");
+  return false;
+}
+
+/** Start gocoder (native bundle or Docker). Never throws: direct-play still works without it. */
+export function ensureTranscoder(): Promise<boolean> {
+  if (!startPromise) {
+    phase = "starting";
+    startPromise = startTranscoderOnce().then((ok) => {
+      if (!ok) startPromise = null;
+      return ok;
+    });
+  }
+  return startPromise;
+}
+
+/** If HLS fails and the stack is down, wait for an in-flight start or try again. */
+export async function recoverTranscoder(): Promise<boolean> {
+  if (await transcoderHealthy()) {
+    phase = "ready";
+    return true;
+  }
+  if (startPromise) {
+    const ok = await startPromise;
+    if (ok || (await transcoderHealthy())) {
+      phase = "ready";
+      return true;
     }
-  })();
+    startPromise = null;
+  }
+  return ensureTranscoder();
+}
+
+/** Stop native processes or docker compose. Leaves Docker Desktop running. */
+export async function stopTranscoder(): Promise<void> {
+  const backend = lastBackend || resolveTranscoderBackend();
+  if (backend === "native" || gocoderProc) {
+    console.log("Bajando transcoder nativo…");
+    killProcessTree(gocoderProc);
+    gocoderProc = null;
+    await stopNativePostgres(dataRoot());
+  } else if (await dockerDaemonReady(1500)) {
+    const mode = lastStartedMode ?? chooseHwAccel(hwMemoryPath());
+    console.log("Bajando transcoder Kyoo (Docker)…");
+    await dockerComposeDown(mode);
+    if (mode !== "disabled") await dockerComposeDown("disabled");
+  }
+  lastPingAt = 0;
+  lastPingOk = false;
+  lastStartedMode = null;
+  lastBackend = null;
+  startPromise = null;
+  phase = "idle";
+  setActiveHw("unknown");
 }
 
 export function handleHls(req: Request, res: Response): void {
@@ -286,8 +574,12 @@ export function handleHls(req: Request, res: Response): void {
   );
   upstream.setTimeout(0);
   upstream.on("error", () => {
-    if (!res.headersSent) res.status(503).json({ error: "El transcoder no está corriendo" });
-    else res.end();
+    void recoverTranscoder();
+    if (!res.headersSent) {
+      res.status(503).json({
+        error: "El transcoder aún no está listo. Si recién abriste la app, esperá un momento e intentá de nuevo.",
+      });
+    } else res.end();
   });
   req.on("close", () => upstream.destroy());
   upstream.end();

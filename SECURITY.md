@@ -14,7 +14,7 @@ This project is pre-1.0. Security fixes land on the default branch.
 ## What not to report here
 
 - Issues that only affect your local media files or DRM-protected content
-- Generic Docker / cloudflared / mpv bugs upstream (report to those projects)
+- Generic Docker (dev-only transcoder) / cloudflared / mpv / PostgreSQL / FFmpeg bugs upstream (report to those projects)
 
 ## How to report
 

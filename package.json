@@ -17,10 +17,11 @@
     "build:server": "esbuild apps/server/src/index.ts --bundle --platform=node --format=esm --outfile=apps/server/dist/server.mjs --external:ffprobe-static",
     "start": "npm run start -w @muvis/server",
     "host": "npm run start -w @muvis/host",
-    "pack": "npm run build && npm run build:server && node scripts/stage-ffprobe.mjs && electron-builder --win",
-    "pack:dir": "npm run build && npm run build:server && node scripts/stage-ffprobe.mjs && electron-builder --win dir",
+    "bundle:runtime": "powershell -ExecutionPolicy Bypass -File scripts/bundle-transcoder.ps1 && node scripts/stage-ffprobe.mjs",
+    "pack": "node scripts/check-runtime-bundle.mjs && npm run build && npm run build:server && node scripts/stage-ffprobe.mjs && electron-builder --win",
+    "pack:dir": "node scripts/check-runtime-bundle.mjs && npm run build && npm run build:server && node scripts/stage-ffprobe.mjs && electron-builder --win dir",
     "mockup": "npx --yes serve mockup -p 5179",
-    "test": "tsx --test packages/sync/src/playback.test.ts packages/library/src/scan.test.ts apps/server/src/gocoder.test.ts apps/server/src/party.test.ts apps/server/src/lang.test.ts apps/server/src/tracks.test.ts apps/server/src/ladder.test.ts apps/server/src/hwaccel.test.ts apps/server/src/cache.test.ts && node --test apps/host/mpv-proto.test.cjs"
+    "test": "tsx --test packages/sync/src/playback.test.ts packages/library/src/scan.test.ts apps/server/src/gocoder.test.ts apps/server/src/runtimePaths.test.ts apps/server/src/party.test.ts apps/server/src/lang.test.ts apps/server/src/tracks.test.ts apps/server/src/ladder.test.ts apps/server/src/hwaccel.test.ts apps/server/src/cache.test.ts && node --test apps/host/mpv-proto.test.cjs"
   },
   "workspaces": [
     "apps/*",

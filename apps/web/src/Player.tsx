@@ -155,6 +155,8 @@ export function Player({
   const onBufferingRef = useRef(onBuffering);
   const [needGesture, setNeedGesture] = useState(false);
   const [playError, setPlayError] = useState<string | null>(null);
+  const [transcoderWarmup, setTranscoderWarmup] = useState(false);
+  const transcoderWarmupRef = useRef(false);
   const [mediaGen, setMediaGen] = useState(0);
   const [hlsReady, setHlsReady] = useState(0);
   const [tracks, setTracks] = useState<MediaTracks | null>(null);
@@ -283,31 +285,120 @@ export function Player({
       return;
     }
 
-    const hls = new Hls({
-      startPosition: 0,
-      xhrSetup: (xhr) => {
-        xhr.setRequestHeader("X-CLIENT-ID", hlsClientId());
-        const token = streamTokenRef.current;
-        if (token) xhr.setRequestHeader("X-Stream-Token", token);
-      },
-    });
-    hlsRef.current = hls;
-    const bump = () => setHlsReady((n) => n + 1);
-    hls.loadSource(src);
-    hls.attachMedia(video);
-    hls.on(Hls.Events.MANIFEST_PARSED, () => {
-      setMediaGen((n) => n + 1);
-      bump();
-      tryAutoplay();
-    });
-    hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, bump);
-    hls.on(Hls.Events.ERROR, (_event, data) => {
-      if (!data.fatal) return;
-      setPlayError("No se pudo transcodificar. Revisá que Docker y el transcoder estén corriendo.");
-    });
-    return () => {
+    // Never race the first HLS request against a cold transcoder start.
+    transcoderWarmupRef.current = true;
+    setTranscoderWarmup(true);
+    setPlayError(null);
+
+    let cancelled = false;
+    let pollTimer: number | null = null;
+    let retryTimer: number | null = null;
+    let hls: Hls | null = null;
+    let sourceLoaded = false;
+    let unavailableStreak = 0;
+    const warmupStartedAt = Date.now();
+
+    const destroyHls = () => {
+      if (hls) {
+        hls.destroy();
+        hls = null;
+      }
       hlsRef.current = null;
-      hls.destroy();
+      sourceLoaded = false;
+    };
+
+    const attachHls = () => {
+      if (cancelled || sourceLoaded) return;
+      sourceLoaded = true;
+      hls = new Hls({
+        startPosition: 0,
+        xhrSetup: (xhr) => {
+          xhr.setRequestHeader("X-CLIENT-ID", hlsClientId());
+          const token = streamTokenRef.current;
+          if (token) xhr.setRequestHeader("X-Stream-Token", token);
+        },
+      });
+      hlsRef.current = hls;
+      const bump = () => setHlsReady((n) => n + 1);
+      hls.loadSource(src);
+      hls.attachMedia(video);
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        setMediaGen((n) => n + 1);
+        bump();
+        setTranscoderWarmup(false);
+        transcoderWarmupRef.current = false;
+        setPlayError(null);
+        tryAutoplay();
+      });
+      hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, bump);
+      hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (!data.fatal) return;
+        // Still warming up, or brief blip: keep waiting and reload — never flash a hard error yet.
+        if (transcoderWarmupRef.current || Date.now() - warmupStartedAt < 180_000) {
+          setPlayError(null);
+          setTranscoderWarmup(true);
+          transcoderWarmupRef.current = true;
+          destroyHls();
+          if (retryTimer != null) window.clearTimeout(retryTimer);
+          retryTimer = window.setTimeout(() => {
+            if (cancelled) return;
+            void fetch("/api/health")
+              .then((res) => res.json())
+              .then((body: { transcoder?: boolean; transcoderPhase?: string }) => {
+                if (cancelled) return;
+                if (body.transcoder || body.transcoderPhase === "ready") attachHls();
+              })
+              .catch(() => {
+                /* poll loop will attach when ready */
+              });
+          }, 2000);
+          return;
+        }
+        setPlayError("No se pudo transcodificar. Cerrá y volvé a abrir Muvis Party.");
+      });
+    };
+
+    const poll = () => {
+      void fetch("/api/health")
+        .then((res) => res.json())
+        .then((body: { transcoder?: boolean; transcoderPhase?: string }) => {
+          if (cancelled) return;
+          const ready = Boolean(body.transcoder) || body.transcoderPhase === "ready";
+          const unavailable = body.transcoderPhase === "unavailable";
+          if (ready) {
+            unavailableStreak = 0;
+            transcoderWarmupRef.current = false;
+            setTranscoderWarmup(false);
+            setPlayError(null);
+            attachHls();
+            return;
+          }
+          if (unavailable) {
+            unavailableStreak += 1;
+            // Give cold start a few polls before declaring failure.
+            if (unavailableStreak >= 5 || Date.now() - warmupStartedAt > 180_000) {
+              transcoderWarmupRef.current = false;
+              setTranscoderWarmup(false);
+              setPlayError("No se pudo preparar el transcoder. Cerrá y volvé a abrir Muvis Party.");
+            }
+            return;
+          }
+          unavailableStreak = 0;
+          transcoderWarmupRef.current = true;
+          setTranscoderWarmup(true);
+        })
+        .catch(() => {
+          /* keep warming up while health is unreachable */
+        });
+    };
+    poll();
+    pollTimer = window.setInterval(poll, 1500);
+
+    return () => {
+      cancelled = true;
+      if (pollTimer != null) window.clearInterval(pollTimer);
+      if (retryTimer != null) window.clearTimeout(retryTimer);
+      destroyHls();
     };
     // Intentionally omit streamToken: Empezar Party must not tear down a healthy stream.
   }, [directPlay, host.active, host.ready, streamPath, theater]);
@@ -1006,6 +1097,9 @@ export function Player({
       ) : null}
       {host.broken ? <p className="error">{host.broken}</p> : null}
       {saveNote && !theater ? <p className="muted">{saveNote}</p> : null}
+      {transcoderWarmup && !playError ? (
+        <p className="muted">Preparando reproducción… el transcoder está arrancando.</p>
+      ) : null}
       {playError ? <p className="error">{playError}</p> : null}
       {!theater && !canControl && streamPath ? <p className="muted">Seguís al host. Play y pausa se sincronizan solos.</p> : null}
     </div>

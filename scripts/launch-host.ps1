@@ -46,6 +46,15 @@ if (-not (Test-Path (Join-Path $Root "node_modules"))) {
   npm install
 }
 
+$gocoder = Join-Path $Root "apps\host\build\transcoder\gocoder.exe"
+if (-not (Test-Path $gocoder)) {
+  Write-Host "Falta el transcoder embebido. Corriendo npm run bundle:runtime (puede tardar)…" -ForegroundColor Yellow
+  npm run bundle:runtime
+  if (-not (Test-Path $gocoder)) {
+    throw "No pude armar gocoder.exe. Sin eso no hay MKV/HEVC."
+  }
+}
+
 Free-Port 8787
 Free-Port 8788
 

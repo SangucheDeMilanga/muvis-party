@@ -19,5 +19,5 @@ apps/host/build/
 apps/server/dist/
 apps/web/dist/
 
-# Local Kyoo clone (run scripts/sync-vendors.ps1). Runtime uses the Docker image.
+# Local Kyoo clone (run scripts/sync-vendors.ps1). Release bundles gocoder via scripts/bundle-transcoder.ps1.
 vendor/kyoo/

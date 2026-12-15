@@ -1,10 +1,10 @@
-import { ensureTranscoder } from "./gocoder.ts";
+import { ensureTranscoder, stopTranscoder } from "./gocoder.ts";
 import { loadRepoEnv } from "./loadEnv.ts";
 import { lanUrls, startServer } from "./server.ts";
 import { stopShare } from "./share.ts";
 
 loadRepoEnv();
-ensureTranscoder();
+void ensureTranscoder();
 const port = Number(process.env.PORT || 8787);
 const running = await startServer(port);
 console.log(`Muvis Party en ${lanUrls(running.port).join("  ")}`);
@@ -13,6 +13,7 @@ console.log("Web de desarrollo: http://127.0.0.1:5173");
 
 const shutdown = async () => {
   stopShare();
+  await stopTranscoder();
   await running.close();
   process.exit(0);
 };

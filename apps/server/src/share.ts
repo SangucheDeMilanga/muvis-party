@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { currentPinDigits, setPublicPinMode } from "./rooms.ts";
+import { bundledCloudflared } from "./runtimePaths.ts";
 
 export type ShareStatus = {
   enabled: boolean;
@@ -72,9 +73,10 @@ export function startShare(): Promise<ShareStatus> {
     };
 
     let proc: ChildProcess;
+    const bin = bundledCloudflared() || "cloudflared";
     try {
       proc = spawn(
-        "cloudflared",
+        bin,
         ["tunnel", "--url", `http://127.0.0.1:${listenPort}`, "--no-autoupdate"],
         {
           windowsHide: true,
@@ -91,7 +93,7 @@ export function startShare(): Promise<ShareStatus> {
     tunnel = proc;
     const timer = setTimeout(() => {
       if (!publicUrl) {
-        lastError = "cloudflared no publicó URL a tiempo. ¿Está instalado y en el PATH?";
+        lastError = "cloudflared no publicó URL a tiempo.";
         stopShare();
         finish(getShareStatus());
       }
@@ -115,7 +117,7 @@ export function startShare(): Promise<ShareStatus> {
     proc.on("error", (err) => {
       lastError =
         err.message.includes("ENOENT")
-          ? "No encontré cloudflared. Instalálo y asegurate de que esté en el PATH."
+          ? "No encontré cloudflared embebido. En release corré npm run bundle:runtime; en dev también podés tenerlo en el PATH."
           : err.message;
       clearTimeout(timer);
       clearTunnel();

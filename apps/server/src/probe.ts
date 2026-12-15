@@ -50,6 +50,11 @@ function runFfprobe(filePath: string): Promise<FfprobeDump> {
     );
     let out = "";
     let err = "";
+    const timer = setTimeout(() => {
+      proc.kill();
+      dumpCache.delete(key);
+      reject(new Error("ffprobe timeout"));
+    }, 15_000);
     proc.stdout.on("data", (chunk) => {
       out += chunk;
     });
@@ -57,10 +62,12 @@ function runFfprobe(filePath: string): Promise<FfprobeDump> {
       err += chunk;
     });
     proc.on("error", (error) => {
+      clearTimeout(timer);
       dumpCache.delete(key);
       reject(error);
     });
     proc.on("close", (code) => {
+      clearTimeout(timer);
       if (code !== 0) {
         dumpCache.delete(key);
         reject(new Error(err || `ffprobe exit ${code}`));

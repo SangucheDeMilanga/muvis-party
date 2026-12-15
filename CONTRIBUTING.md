@@ -8,8 +8,7 @@ Requirements:
 
 - Node.js 20+
 - npm
-- Docker Desktop (for the Kyoo transcoder; direct-play works without it)
-- Optional: [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-apps/install-and-setup/installation/) for internet Share
+- For transcoder without `npm run bundle:runtime`: Docker Desktop (dev only)
 - Optional: [mpv](https://mpv.io/) for the native host player
 
 ```powershell
@@ -23,11 +22,20 @@ npm run dev
 
 Open http://127.0.0.1:5173. Point `MUVIS_LIBRARY_ROOT` (or `media-default.txt`) at a folder with movies/series.
 
+**Release / Electron pack** (self-contained; no Docker for end users):
+
+```powershell
+npm run bundle:runtime
+npm run pack
+```
+
 Optional vendor sources (not required to run):
 
 ```powershell
 .\scripts\sync-vendors.ps1
 ```
+
+Set `MUVIS_TRANSCODER=docker` to force Compose during development. Default is native when `apps/host/build/transcoder/gocoder.exe` exists, otherwise Docker.
 
 ## Pull requests
 

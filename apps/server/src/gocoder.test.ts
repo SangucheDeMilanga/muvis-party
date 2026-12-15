@@ -1,13 +1,40 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import path from "node:path";
-import { cacheRoot, encodeGocoderPath, hlsKey, hlsStreamPath, parseHlsKey, toGocoderPath } from "./gocoder.ts";
+import {
+  cacheRoot,
+  dockerDesktopCandidates,
+  encodeGocoderPath,
+  hlsKey,
+  hlsStreamPath,
+  parseHlsKey,
+  toGocoderPath,
+} from "./gocoder.ts";
 
 const root = path.join("C:", "Videos", "Library");
 
 test("maps a library file to the container path", () => {
-  const file = path.join(root, "Peliculas", "Foo.mkv");
-  assert.equal(toGocoderPath(file, root), "/video/Peliculas/Foo.mkv");
+  const prev = process.env.MUVIS_TRANSCODER;
+  process.env.MUVIS_TRANSCODER = "docker";
+  try {
+    const file = path.join(root, "Peliculas", "Foo.mkv");
+    assert.equal(toGocoderPath(file, root), "/video/Peliculas/Foo.mkv");
+  } finally {
+    if (prev === undefined) delete process.env.MUVIS_TRANSCODER;
+    else process.env.MUVIS_TRANSCODER = prev;
+  }
+});
+
+test("native backend uses absolute paths", () => {
+  const prev = process.env.MUVIS_TRANSCODER;
+  process.env.MUVIS_TRANSCODER = "native";
+  try {
+    const file = path.join(root, "Peliculas", "Foo.mkv");
+    assert.equal(toGocoderPath(file, root), path.resolve(file));
+  } finally {
+    if (prev === undefined) delete process.env.MUVIS_TRANSCODER;
+    else process.env.MUVIS_TRANSCODER = prev;
+  }
 });
 
 test("rejects a file outside the mounted library", () => {
@@ -39,4 +66,16 @@ test("gocoder path is raw base64url", () => {
   const encoded = encodeGocoderPath("/video/Peliculas/Foo.mkv");
   assert.equal(encoded.includes("="), false);
   assert.equal(Buffer.from(encoded, "base64url").toString("utf8"), "/video/Peliculas/Foo.mkv");
+});
+
+test("docker desktop candidates only on Windows", () => {
+  assert.deepEqual(dockerDesktopCandidates("linux", {}), []);
+  const win = dockerDesktopCandidates("win32", {
+    ProgramFiles: "C:\\Program Files",
+    "ProgramFiles(x86)": "C:\\Program Files (x86)",
+    LOCALAPPDATA: "C:\\Users\\test\\AppData\\Local",
+  });
+  assert.ok(win.some((p) => p.includes("Docker Desktop.exe")));
+  assert.ok(win.some((p) => p.startsWith("C:\\Program Files\\Docker")));
+  assert.ok(win.some((p) => p.includes("Programs\\DockerDesktop\\Docker Desktop.exe")));
 });

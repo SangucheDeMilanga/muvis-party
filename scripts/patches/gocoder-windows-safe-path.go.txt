@@ -1,0 +1,12 @@
+# Applied by scripts/bundle-transcoder.ps1 to vendor/kyoo/transcoder/src/api/path.go
+# Replaces the Linux-only SafePath+"/" prefix check so Windows filepath.Clean paths work.
+old:
+	if !strings.HasPrefix(path, src.Settings.SafePath+"/") {
+		return "", "", echo.NewHTTPError(http.StatusBadRequest, "Selected path is not marked as safe.")
+	}
+new:
+	safe := filepath.Clean(src.Settings.SafePath)
+	rel, relErr := filepath.Rel(safe, path)
+	if relErr != null || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", "", echo.NewHTTPError(http.StatusBadRequest, "Selected path is not marked as safe.")
+	}

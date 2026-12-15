@@ -1,6 +1,6 @@
 ﻿#Requires -Version 5.1
 # Levanta server + web para una party en LAN.
-# El server arranca el transcoder (docker compose) si Docker Desktop está abierto.
+# Transcoder: nativo si existe apps/host/build (npm run bundle:runtime); si no, Docker (dev).
 # Party con Electron + Share: scripts\launch-host.ps1 (o Muvis Party.bat en la mediateca)
 $ErrorActionPreference = "Stop"
 $Root = Split-Path $PSScriptRoot -Parent

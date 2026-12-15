@@ -24,16 +24,12 @@ extraResources:
     to: apps/web/dist
   - from: apps/server/dist/server.mjs
     to: apps/server/dist/server.mjs
-  - from: docker-compose.transcoder.yml
-    to: docker-compose.transcoder.yml
-  - from: docker-compose.transcoder.nvidia.yml
-    to: docker-compose.transcoder.nvidia.yml
-  - from: docker-compose.transcoder.vaapi.yml
-    to: docker-compose.transcoder.vaapi.yml
-  - from: docker-compose.transcoder.qsv.yml
-    to: docker-compose.transcoder.qsv.yml
-  - from: docker
-    to: docker
+  - from: apps/host/build/transcoder
+    to: transcoder
+  - from: apps/host/build/postgres
+    to: postgres
+  - from: apps/host/build/cloudflared
+    to: cloudflared
   - from: media-default.txt
     to: media-default.txt
   - from: apps/host/build/ffprobe.exe
@@ -55,3 +51,5 @@ nsis:
   perMachine: false
   allowToChangeInstallationDirectory: true
   shortcutName: Muvis Party
+  createDesktopShortcut: always
+  createStartMenuShortcut: true

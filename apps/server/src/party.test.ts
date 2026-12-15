@@ -9,6 +9,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "muvis-party-"));
 process.env.MUVIS_DATA = path.join(tmp, "data");
 process.env.MUVIS_ROOT = tmp;
 process.env.MUVIS_LIBRARY_ROOT = tmp;
+process.env.MUVIS_SKIP_TRANSCODER = "1";
 process.env.PORT = "0";
 
 type Msg = Record<string, unknown> & { type: string };
