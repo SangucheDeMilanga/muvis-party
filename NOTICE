@@ -1,0 +1,21 @@
+Muvis Party
+Copyright (c) 2026 Damian Spivak
+Licensed under the MIT License (see LICENSE).
+
+Third-party components used at runtime or as reference:
+
+- Kyoo transcoder (https://github.com/zoriya/Kyoo)
+  License: GNU General Public License v3.0
+  Used via the Docker image ghcr.io/zoriya/kyoo_transcoder (not redistributed
+  as source in this repository). Clone locally with scripts/sync-vendors.ps1
+  if you need the transcoder sources for development.
+
+- Jellyfin Desktop (https://github.com/jellyfin/jellyfin-desktop)
+  License: GPL-2.0-or-later (upstream)
+  Used as design/reference notes only; no Jellyfin Desktop source is shipped.
+
+- cloudflared (Cloudflare)
+  Optional binary for the Share tunnel; install separately.
+
+- mpv
+  Optional host player; install separately (e.g. winget install shinchiro.mpv).

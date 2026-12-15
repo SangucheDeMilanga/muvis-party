@@ -1,0 +1,13 @@
+# Docker Desktop GPU (Windows/WSL). Kyoo's Linux compose uses CDI; same GOCODER_HWACCEL=nvidia.
+services:
+  gocoder:
+    environment:
+      GOCODER_HWACCEL: nvidia
+      GOCODER_PRESET: ${MUVIS_GOCODER_PRESET:-fast}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

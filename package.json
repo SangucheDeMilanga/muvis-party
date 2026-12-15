@@ -1,0 +1,38 @@
+{
+  "name": "muvis-party",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Watch party de pelis y series locales",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SangucheDeMilanga/muvis-party.git"
+  },
+  "scripts": {
+    "dev": "concurrently -n server,web -c blue,green \"npm run dev -w @muvis/server\" \"npm run dev -w @muvis/web\"",
+    "build": "npm run build -w @muvis/web",
+    "build:server": "esbuild apps/server/src/index.ts --bundle --platform=node --format=esm --outfile=apps/server/dist/server.mjs --external:ffprobe-static",
+    "start": "npm run start -w @muvis/server",
+    "host": "npm run start -w @muvis/host",
+    "pack": "npm run build && npm run build:server && node scripts/stage-ffprobe.mjs && electron-builder --win",
+    "pack:dir": "npm run build && npm run build:server && node scripts/stage-ffprobe.mjs && electron-builder --win dir",
+    "mockup": "npx --yes serve mockup -p 5179",
+    "test": "tsx --test packages/sync/src/playback.test.ts packages/library/src/scan.test.ts apps/server/src/gocoder.test.ts apps/server/src/party.test.ts apps/server/src/lang.test.ts apps/server/src/tracks.test.ts apps/server/src/ladder.test.ts apps/server/src/hwaccel.test.ts apps/server/src/cache.test.ts && node --test apps/host/mpv-proto.test.cjs"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "dependencies": {
+    "koffi": "^2.16.4"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.19.2"
+  }
+}

@@ -1,0 +1,57 @@
+appId: party.muvis.desktop
+productName: Muvis Party
+electronVersion: 33.4.11
+directories:
+  output: apps/host/release
+files:
+  - package.json
+  - apps/host/main.cjs
+  - apps/host/preload.cjs
+  - apps/host/mpv.cjs
+  - apps/host/mpv-proto.cjs
+  - apps/host/win-embed.cjs
+  - node_modules/koffi/package.json
+  - node_modules/koffi/index.js
+  - node_modules/koffi/build/koffi/win32_x64/**
+  - "!node_modules/koffi/build/koffi/win32_arm64/**"
+  - "!node_modules/koffi/build/koffi/win32_ia32/**"
+  - "!node_modules/koffi/**/{darwin,linux,freebsd,openbsd,musl}_*/**"
+  - "!node_modules/koffi/{src,vendor,doc,lib}/**"
+asarUnpack:
+  - node_modules/koffi/build/koffi/win32_x64/*.node
+extraResources:
+  - from: apps/web/dist
+    to: apps/web/dist
+  - from: apps/server/dist/server.mjs
+    to: apps/server/dist/server.mjs
+  - from: docker-compose.transcoder.yml
+    to: docker-compose.transcoder.yml
+  - from: docker-compose.transcoder.nvidia.yml
+    to: docker-compose.transcoder.nvidia.yml
+  - from: docker-compose.transcoder.vaapi.yml
+    to: docker-compose.transcoder.vaapi.yml
+  - from: docker-compose.transcoder.qsv.yml
+    to: docker-compose.transcoder.qsv.yml
+  - from: docker
+    to: docker
+  - from: media-default.txt
+    to: media-default.txt
+  - from: apps/host/build/ffprobe.exe
+    to: ffprobe/ffprobe.exe
+  - from: node_modules/koffi/build/koffi/win32_x64/koffi.node
+    to: koffi/win32_x64/koffi.node
+extraMetadata:
+  main: apps/host/main.cjs
+asar: true
+npmRebuild: false
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  signAndEditExecutable: false
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  shortcutName: Muvis Party

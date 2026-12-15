@@ -1,0 +1,9 @@
+# Intel/AMD on Linux. Kyoo: docker compose --profile vaapi.
+services:
+  gocoder:
+    devices:
+      - ${GOCODER_VAAPI_DEVICE:-/dev/dri}:/dev/dri
+    environment:
+      GOCODER_HWACCEL: vaapi
+      GOCODER_VAAPI_RENDERER: ${GOCODER_VAAPI_RENDERER:-/dev/dri/renderD128}
+      GOCODER_PRESET: ${MUVIS_GOCODER_PRESET:-fast}

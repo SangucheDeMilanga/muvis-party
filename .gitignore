@@ -1,0 +1,23 @@
+node_modules/
+dist/
+build/
+out/
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.*
+!.env.example
+.hls-cache/
+data/
+*.tsbuildinfo
+.vscode/
+.idea/
+apps/host/dist-electron/
+apps/host/release/
+apps/host/build/
+apps/server/dist/
+apps/web/dist/
+
+# Local Kyoo clone (run scripts/sync-vendors.ps1). Runtime uses the Docker image.
+vendor/kyoo/

@@ -1,0 +1,4 @@
+# One absolute path per line. Folders that do not exist are skipped.
+# Example (uncomment and edit):
+# C:\Users\YOU\Videos\Movies
+# C:\Users\YOU\Videos\Series

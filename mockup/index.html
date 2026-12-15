@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#000000" />
+    <title>Muvis Party — mockup</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <!-- HOME -->
+      <section class="screen is-active" data-screen="home">
+        <header class="topnav">
+          <div class="topnav__left">
+            <button type="button" class="icon-btn" id="btn-menu" aria-label="Menú">
+              <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+            </button>
+            <a href="#" class="brand" id="brand-home">Muvis <span>Party</span></a>
+          </div>
+          <div class="topnav__center">
+            <div class="dots" id="hero-dots" aria-label="Destacados"></div>
+          </div>
+          <div class="topnav__right">
+            <button type="button" class="icon-btn" id="btn-search" aria-label="Buscar">
+              <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+            </button>
+            <button type="button" class="icon-btn" aria-label="Lista" title="Lista (mock)">
+              <svg viewBox="0 0 24 24"><path d="M6 4h9l3 3v13H6z" /><path d="M9 11h6M9 15h6" /></svg>
+            </button>
+            <span class="avatar" title="Perfil host" aria-hidden="true"></span>
+          </div>
+        </header>
+
+        <div class="home-scroll">
+          <section class="hero" id="hero">
+            <div class="hero__copy">
+              <p class="hero__eyebrow">Destacado</p>
+              <h1 class="hero__title" id="hero-title">Breaking Bad</h1>
+              <p class="hero__lede" id="hero-lede"></p>
+              <div class="hero__actions">
+                <button type="button" class="btn btn-play" id="hero-play">▶ Reproducir</button>
+                <button type="button" class="btn btn-ghost" id="hero-info">Más info</button>
+              </div>
+            </div>
+          </section>
+          <div id="rails"></div>
+        </div>
+      </section>
+
+      <!-- DETAIL -->
+      <section class="screen" data-screen="detail">
+        <header class="topnav">
+          <div class="topnav__left">
+            <a href="#" class="brand" onclick="document.getElementById('detail-back').click(); return false;">Muvis <span>Party</span></a>
+          </div>
+          <div class="topnav__right">
+            <button type="button" class="icon-btn" onclick="document.getElementById('btn-search').click()" aria-label="Buscar">
+              <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="detail">
+          <div class="detail__hero" id="detail">
+            <button type="button" class="detail__back" id="detail-back">← Volver</button>
+            <div class="detail__layout">
+              <img class="detail__poster" id="detail-poster" alt="" hidden />
+              <div class="detail__body">
+                <p class="detail__kind" id="detail-kind">Serie</p>
+                <h1 class="detail__title" id="detail-title"></h1>
+                <p class="detail__meta" id="detail-meta"></p>
+                <p class="detail__meta" id="detail-lede"></p>
+                <div class="detail__actions">
+                  <button type="button" class="btn btn-play" id="detail-play">▶ Reproducir</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="detail__panel">
+            <h2 class="rail__title" id="detail-eps-label">Capítulos</h2>
+            <div class="season-tabs" id="season-tabs"></div>
+            <ul class="ep-list" id="ep-list"></ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- PLAYER (+ party) -->
+      <section class="screen player-screen" data-screen="player">
+        <div class="player-shell" id="player-shell">
+          <div class="player-main">
+            <div class="player-stage">
+              <div class="player-fake" id="player-fake">
+                <div class="player-playmark" aria-hidden="true">▶</div>
+              </div>
+              <div class="player-chrome">
+                <div class="player-top">
+                  <div>
+                    <button type="button" class="detail__back" id="player-back" style="position: static">← Salir</button>
+                    <h2 class="player-title" id="player-title" style="margin-top: 0.55rem"></h2>
+                    <p class="player-sub" id="player-sub"></p>
+                  </div>
+                  <button type="button" class="party-start" id="party-start" title="Crear sala y abrir chat">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M12 3a4 4 0 110 8 4 4 0 010-8zm-7 18v-1a5 5 0 015-5h4a5 5 0 015 5v1" />
+                      <path d="M19 8v4M17 10h4" />
+                    </svg>
+                    <span class="label">Empezar Party</span>
+                  </button>
+                </div>
+                <div class="player-bottom">
+                  <div class="player-occasional">
+                    <button type="button" class="btn btn-ghost btn-chip" id="ctrl-skip-intro" hidden>Saltar intro</button>
+                    <button type="button" class="btn btn-ghost btn-chip" id="ctrl-next" hidden>Siguiente capítulo →</button>
+                  </div>
+                  <div class="scrub" aria-hidden="true"><i></i></div>
+                  <div class="player-controls">
+                    <button type="button" class="icon-btn" id="ctrl-pause" aria-label="Pausa">
+                      <svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" /></svg>
+                    </button>
+                    <button type="button" class="icon-btn" id="ctrl-mute" aria-label="Silenciar">
+                      <svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10H4z" /><path d="M16 9v6M19 10v4" /></svg>
+                    </button>
+                    <label class="ctrl-select">
+                      <span class="sr-only">Audio</span>
+                      <select id="ctrl-audio" aria-label="Idioma de audio">
+                        <option>Audio · Español</option>
+                        <option>Audio · English</option>
+                        <option>Audio · Original</option>
+                      </select>
+                    </label>
+                    <label class="ctrl-select">
+                      <span class="sr-only">Subtítulos</span>
+                      <select id="ctrl-subs" aria-label="Idioma de subtítulos">
+                        <option>Subs · Off</option>
+                        <option>Subs · Español</option>
+                        <option>Subs · English</option>
+                      </select>
+                    </label>
+                    <button type="button" class="icon-btn" id="ctrl-fs" aria-label="Pantalla completa">
+                      <svg viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5" /></svg>
+                    </button>
+                    <span class="player-time">24:10 / 48:02</span>
+                  </div>
+                </div>
+              </div>
+              <div class="party-toast" id="party-toast"></div>
+            </div>
+          </div>
+
+          <aside class="party-side" aria-label="Chat de la party">
+            <div class="party-side__head">
+              <div>
+                <strong>Party</strong>
+                <div class="party-side__pin" id="party-pin">4821</div>
+              </div>
+              <button type="button" class="icon-btn" id="party-close" aria-label="Cerrar chat">
+                <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg>
+              </button>
+            </div>
+            <div class="party-members">
+              <span class="chip is-host">Vos · host</span>
+              <span class="chip">Luchi</span>
+              <span class="chip">Mati</span>
+            </div>
+            <div class="chat-log" id="chat-log"></div>
+            <form class="chat-form" id="chat-form">
+              <input id="chat-text" maxlength="200" placeholder="Mensaje…" autocomplete="off" />
+              <button type="submit">Enviar</button>
+            </form>
+          </aside>
+        </div>
+      </section>
+    </div>
+
+    <!-- Search -->
+    <div class="search-overlay" id="search-overlay" role="dialog" aria-modal="true" aria-label="Buscar">
+      <div class="search-bar">
+        <input id="search-input" type="search" placeholder="Buscar título…" />
+        <button type="button" class="btn btn-ghost" id="search-close">Cerrar</button>
+      </div>
+      <div class="search-results" id="search-results"></div>
+    </div>
+
+    <!-- Drawer -->
+    <div class="drawer" id="drawer">
+      <div class="drawer__backdrop"></div>
+      <nav class="drawer__panel" aria-label="Navegación">
+        <button type="button" id="drawer-close">✕ Cerrar</button>
+        <button type="button" data-nav="home" class="is-on">⌂ Home</button>
+        <button type="button" data-nav="search">⌕ Buscar</button>
+        <button type="button" disabled>🎬 Películas (próx.)</button>
+        <button type="button" disabled>📺 Series (próx.)</button>
+        <button type="button" disabled>⚙ Ajustes (próx.)</button>
+      </nav>
+    </div>
+
+    <p class="hint-bar" id="hint"></p>
+
+    <script src="./app.js"></script>
+  </body>
+</html>

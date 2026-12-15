@@ -1,0 +1,45 @@
+# Kyoo gocoder + Postgres, only. The party server proxies HLS to port 7666.
+# MUVIS_LIBRARY_ROOT is the host folder mounted at /video (read-only).
+# GPU: the server also passes docker-compose.transcoder.nvidia.yml (or vaapi/qsv).
+name: muvis-gocoder
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: muvis
+      POSTGRES_PASSWORD: muvis
+      POSTGRES_DB: muvis
+    volumes:
+      - gocoder_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U muvis -d muvis"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  gocoder:
+    image: ghcr.io/zoriya/kyoo_transcoder:edge
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:7666:7666"
+    environment:
+      POSTGRES_URL: postgres://muvis:muvis@postgres:5432/muvis?sslmode=disable
+      GOCODER_SAFE_PATH: /video
+      GOCODER_CACHE_ROOT: /cache
+      GOCODER_METADATA_ROOT: /metadata
+      GOCODER_HWACCEL: ${MUVIS_HWACCEL:-disabled}
+      GOCODER_PRESET: ${MUVIS_GOCODER_PRESET:-veryfast}
+    volumes:
+      - ${MUVIS_LIBRARY_ROOT}:/video:ro
+      - ${MUVIS_CACHE_ROOT:-./data/gocoder-cache}:/cache
+      - gocoder_meta:/metadata
+      - ./docker/mime.types:/etc/mime.types:ro
+    restart: unless-stopped
+
+volumes:
+  gocoder_db:
+  gocoder_meta:
